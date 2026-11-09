@@ -1,0 +1,1 @@
+This wiki contains full references for the diagnostics, suppressors, and analyzers provided by `UnionNarrowing`.
