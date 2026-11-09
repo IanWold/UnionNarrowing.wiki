@@ -1,3 +1,5 @@
+Examples use the `Pet` union and `IFlier` interface from the [Reference](Reference).
+
 CS8509 on a switch expression is suppressed when every case is either handled by an arm or ruled out by earlier code, and at least one case needed the earlier code. For a tuple switch, the same applies to every combination of cases. CS8846 is handled the same way, and it can also count an arm whose `when` clause always holds for a case (see [Arms that handle a case](#arms-that-handle-a-case)).
 
 CS8655 and CS8847 are the same warnings for null alone: every case is handled, but the compiler's nullable flow state says the input could be null. They're suppressed when earlier code rules null out in a way the flow state doesn't follow, like `shapes.Where(s => s is not null).Select(s => s switch { ... })` (see [Null](#null)).
@@ -6,7 +8,7 @@ IDE0072 is suppressed on any switch expression over a union or closed hierarchy,
 
 The package only suppresses what it can prove. If any piece of the reasoning below doesn't apply, the warning stays.
 
-#### What can be switched on
+## What can be switched on
 
 - `union` declarations, generic or not, from source or from a referenced assembly.
 - Nullable unions, like `Pet?`. Null is then a case too (see [Null](#null)).
@@ -25,7 +27,7 @@ These are not reasoned about, so their warnings stay:
 - Any other type, such as `object`, unless its arms look at a union inside it.
 - A tuple with no union or closed type in it, such as `(flag, n)`.
 
-#### Which values are followed
+## Which values are followed
 
 - **Locals and by-value parameters.** This includes `foreach` variables (plain, deconstructed and `await foreach`), and variables declared by the guard itself: `if (value is not Pet pet || pet is Bird) return;` and `if (!TryGet(out var pet) || pet is Bird) return;`.
 - **Primary constructor parameters of a class**, as long as nothing ever assigns them.
@@ -60,7 +62,7 @@ These are not followed (but see [Following mutable state](#following-mutable-sta
 - `this` in a struct, and primary constructor parameters of a struct (`this = ...` replaces them)
 - readonly members inside `init` accessors and member initializers, where they can still be assigned. Inside a constructor's own body, the members of what it's constructing (from `this`, or static ones in a static constructor) are followed, since only that body can assign them, and it does so visibly. That stops at a lambda (which could run after a later assignment), and if the constructor takes a reference to one of them.
 
-#### What a value was assigned
+## What a value was assigned
 
 Where the analysis stops, going back, at the statement that last assigned the value, what it was assigned says which cases it can be in:
 
@@ -80,7 +82,7 @@ Where the analysis stops, going back, at the statement that last assigned the va
 - A condition that assigns it before testing it: past `if ((pet = Next()) is Bird) return 0;` or `while ((pet = Next()) is Bird) { }`, pet is no Bird, and in `if ((pet = Next()) is not Bird) { ... }` or `while ((pet = Next()) is not Bird) { ... }` it isn't one either. The assignment has to be the condition's only write to it, with nothing in the condition reading it before.
 - A readonly field or get-only auto-property of a class that every constructor sets once, in a statement of its own body (or leaves to the one it calls with `: this(...)`), and that nothing else assigns: what every constructor sets it to. So with `public Owner(Pet pet) { if (pet is Bird) throw ...; _pet = pet; }` as the only constructor, `_pet` is never a Bird, in any member. (Not null, though: code a constructor calls before it sets the member reads the default. And not in a struct, which can be made without a constructor.)
 
-#### Tests that rule a case out
+## Tests that rule a case out
 
 Each row shows what's ruled out past `if (<test>) return;`. When the switch is inside the `if`, the opposite cases are ruled out.
 
@@ -134,7 +136,7 @@ These rule nothing out, or less than you might expect:
 - A test against a union type itself isn't interpreted, unless that union is one of the case types (see [Nested patterns](#nested-patterns)).
 - `Debug.Assert(pet is not Bird)` rules nothing out, because it's compiled out of release builds.
 
-#### Tuples
+## Tuples
 
 In a tuple switch, a test on one element rules cases out for that element, whatever the others are. So past `if (a is Bird) return 0;`, `(a, b) switch { (Cat, _) => 1, (Dog, _) => 2 }` is complete.
 
@@ -151,7 +153,7 @@ Combinations aren't ruled out by a guard with an unrelated condition, such as `a
 
 Elements that aren't unions are followed too: past `if (flag) return 0;`, `(pet, flag) switch { (_, false) => 1 }` is complete.
 
-#### Where the test can be
+## Where the test can be
 
 **Before the switch, in the same block or an enclosing one:**
 
@@ -186,7 +188,7 @@ Elements that aren't unions are followed too: past `if (flag) return 0;`, `(pet,
 
 It works the same way in iterators, async methods, lambdas, local functions and top-level statements.
 
-#### Facts across functions
+## Facts across functions
 
 - **Lambdas and query clauses.** A test outside a lambda or query carries into it if the variable never changes. That means nothing assigns it after it's declared, and its declaration can't run again (a `goto` that jumps back over it would re-run it). `foreach` variables and unassigned parameters qualify.
 - **Local functions.** A captured variable gets what holds for it at every call to the local function, when every reference to it is a direct call from outside its own body, and it runs when it's called (it isn't async or an iterator, unless the variable never changes). A test inside a local function works as usual.
@@ -206,7 +208,7 @@ It works the same way in iterators, async methods, lambdas, local functions and 
 - **Deconstructed `foreach`.** `foreach (var (pet, n) in items.Where(x => x.Pet is not Bird))` gets what the chain's filters say about the element's member that `pet` is (a tuple element, or a record property read through its generated Deconstruct).
 - **Lambdas called directly.** A lambda's parameter gets what holds for the argument at every call, when the lambda is in a local that never changes and is only ever invoked (`Func<Pet, int> f = p => ...; f(pet)`), or when it's passed to a method of your own that only ever invokes it with one of its own by-value parameters, which it never assigns (`Run(pet, p => ...)` with `R Run<T, R>(T value, Func<T, R> f) => f(value)`). A lambda passed to a method from elsewhere gets nothing, since that method could call it with anything.
 
-#### Arms that handle a case
+## Arms that handle a case
 
 An arm handles a case only if it matches every value of that case:
 
@@ -225,7 +227,7 @@ These don't handle their case:
 - `Cat c when c.Name == "Tom"`
 - a `null` arm on its own
 
-#### Null
+## Null
 
 - If nullable warnings are enabled and some case type can be null, null is a case too. This applies to case types like `Cat?`, an unconstrained `T`, or `string?` in `Option<string?>`. A `null =>` arm has to handle it, or a test like `is null` or `is Dog or null` has to rule it out. Without this rule, suppressing CS8509 would hide CS8655, which the compiler only reports once CS8509 is gone.
 - Under `#nullable disable`, null doesn't need to be handled.
@@ -233,7 +235,7 @@ These don't handle their case:
 - For a nullable union (`Pet?`), a class union, or a closed hierarchy, the variable itself can be null, and nullable flow state decides. A `Pet?` that may be null needs a `null =>` arm or an `is null` test, and one that's been checked doesn't. On a `Pet?`, `is null` covers both "no value" and a default union inside.
 - When only null is missing, the compiler reports CS8655 (or CS8847) instead of CS8509, and that's suppressed when earlier code rules null out where the flow state can't see it: a `Where(s => s is not null)` filter, a copy made before the null check, or a helper whose every caller passes a value that isn't null.
 
-#### What stops the narrowing
+## What stops the narrowing
 
 **These between the test and the switch:**
 
@@ -260,7 +262,7 @@ These don't handle their case:
 - assigning the switch's own result back: `pet = pet switch { ... }`, `(pet, n) = (pet switch { ... }, 1)`, `items[i] = pet switch { ... }`
 - statements that don't write it, such as declarations, `using`, `lock`, `checked`, `try`, other loops and switches, `await`, and local functions
 
-#### Nested patterns
+## Nested patterns
 
 Arms can look inside the input, and earlier code can rule out what's in there:
 
@@ -272,7 +274,7 @@ Arms can look inside the input, and earlier code can rule out what's in there:
 
 Each place the arms look at becomes another element, with its own cases, like a tuple's: one under a case is only there when the input holds that case. Every combination has to be one an arm without a `when` clause is sure to match, or include a case earlier code ruled out for its element. There can be at most six places, four steps deep, and 4,096 combinations.
 
-#### Following mutable state
+## Following mutable state
 
 With `unionnarrowing.follow_mutable_state = true` in `.editorconfig`, these are followed too:
 
@@ -283,7 +285,7 @@ With `unionnarrowing.follow_mutable_state = true` in `.editorconfig`, these are 
 
 Another thread could write any of these at any time, and so could code the method calls, through another reference to the same object or storage. So they're only followed when nothing comes between the test and the switch that could run other code: no calls (including property getters other than auto-properties', and indexers), no object creations, user-defined operators or conversions, string interpolation, `await`, `yield`, `foreach` or `using`, and nothing that takes a reference. Assigning a member the value is read through (on any object), any array element, or `this` also stops it. And the value isn't followed from one function into another: not into lambdas, not from what a function's callers pass it, and not through a LINQ chain's filters (`Where`, `First(predicate)`, a `foreach` over a filtered chain). What runs after the switch reads the value, like an arm's call, doesn't matter, unless a loop can bring control back around.
 
-#### What it trusts
+## What it trusts
 
 Like the compiler's own exhaustiveness check, the package assumes that a union's `Value` only changes when the union itself is written. That holds for `union` declarations. It also holds for custom struct unions and immutable class unions, unless their `Value` reads through to some other, shared state. For a custom union with `TryGetValue` and `HasValue` members, it assumes, as the compiler does when it matches patterns with them, that they agree with `Value`.
 
